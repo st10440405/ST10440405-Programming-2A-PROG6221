@@ -28,11 +28,11 @@ jobs:
 
     # Step 3: Restore NuGet dependencies
     - name: Restore dependencies
-      run: dotnet restore
+      run: dotnet restore CybersecurityAwarenessBot.csproj
       
     # Step 4: Build the project
     - name: Build project
-      run: dotnet build --no-restore --configuration Release
+      run: dotnet build CybersecurityAwarenessBot.csproj --no-restore --configuration Release
       
     # Step 5: Check for syntax errors (optional but recommended)
     - name: Verify syntax and code quality
