@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "uCNdXtq7Ndvyq9eMm+n5sudypikEqBTH/yyWb5uJ/iIdwshQSBRAs2shOWEyRA6oUoDWLXjvIJ9XiF4rO+5hfw==",
+  "dgSpecHash": "HB7KzZxlEqpUDIpoDsY7m8AkUt97JmGV8pn/mHEsh48kXWF4UgeavZRBq5XXMdt6uc+q5ywbGq3swzovaxHb7g==",
   "success": true,
-  "projectFilePath": "C:\\Users\\thams\\Desktop\\ST10440405 PROGRAMMING A\\CybersecurityAwarenessBot.csproj",
+  "projectFilePath": "C:\\Users\\thams\\Desktop\\thami\\ST10440405 PROGRAMMING A\\CybersecurityAwarenessBot.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\thams\\.nuget\\packages\\microsoft.win32.systemevents\\6.0.0\\microsoft.win32.systemevents.6.0.0.nupkg.sha512",
     "C:\\Users\\thams\\.nuget\\packages\\system.drawing.common\\6.0.0\\system.drawing.common.6.0.0.nupkg.sha512",
