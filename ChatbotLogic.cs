@@ -82,11 +82,6 @@ public class ChatbotLogic
         }
     }
 
-    public ChatbotLogic(UIFormatter formatter) : this()
-    {
-        _ = formatter;
-    }
-
     public string UserName => userName;
 
     public string FavouriteTopic => string.IsNullOrWhiteSpace(favouriteTopic) ? "Not set yet" : favouriteTopic;
