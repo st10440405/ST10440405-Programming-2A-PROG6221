@@ -1,297 +1,347 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
 
-/// <summary>
-/// ChatbotLogic class handles the conversational logic and responses for the Cybersecurity Awareness Chatbot.
-/// Processes user input and generates appropriate responses using the UIFormatter for display.
-/// Handles cybersecurity topics with detailed, educational responses.
-/// </summary>
 public class ChatbotLogic
 {
-    private UIFormatter uiFormatter;
+    private readonly Random random;
+    private readonly Dictionary<string, List<string>> topicResponses;
+    private readonly Dictionary<string, List<string>> topicKeywords;
+    private readonly Dictionary<string, Func<string>> responseBuilders;
+
     private string userName;
+    private string favouriteTopic;
+    private string lastTopic;
+    private string lastSentiment;
 
-    // Dictionary to store cybersecurity topic keywords and their corresponding response methods
-    private Dictionary<string[], Action> topicResponses;
-
-    /// <summary>
-    /// Initializes a new instance of the ChatbotLogic class.
-    /// </summary>
-    /// <param name="uiFormatter">The UIFormatter instance for displaying messages.</param>
-    public ChatbotLogic(UIFormatter uiFormatter)
+    public ChatbotLogic()
     {
-        this.uiFormatter = uiFormatter;
-        this.userName = string.Empty;
-        InitializeTopicResponses();
+        random = new Random();
+        userName = "Friend";
+        favouriteTopic = string.Empty;
+        lastTopic = string.Empty;
+        lastSentiment = "Neutral";
+
+        topicResponses = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["password"] = new List<string>
+            {
+                "use a long password that mixes words, numbers and symbols. Try not to reuse it on different accounts.",
+                "a password manager can help you create strong passwords and remember them safely.",
+                "turn on multi factor authentication wherever it is available, because a password alone is not enough anymore."
+            },
+            ["phishing"] = new List<string>
+            {
+                "slow down before clicking links in emails or SMS messages. Check the sender, the spelling, and the real web address first.",
+                "banks and trusted companies should not ask for your password by email. Go straight to the official website instead.",
+                "watch out for messages that rush you. Scammers often use fear to make people click before thinking."
+            },
+            ["privacy"] = new List<string>
+            {
+                "review the privacy settings on your social media accounts so strangers cannot see more than they need to.",
+                "only share personal information when there is a real reason. Your ID number, address and banking details should be protected.",
+                "app permissions matter. If a flashlight app wants your contacts or location, that is a warning sign."
+            },
+            ["scam"] = new List<string>
+            {
+                "if a deal looks too good to be true, pause and verify it before sending money or personal information.",
+                "never pay an unknown person just because they are pressuring you. Scammers rely on panic and urgency.",
+                "for South African users, it helps to check suspicious banking messages directly through your bank app or official call centre."
+            },
+            ["malware"] = new List<string>
+            {
+                "avoid downloading apps or files from unknown websites. Stick to trusted stores and official sources.",
+                "keep your antivirus and operating system updated so known threats are blocked before they cause trouble.",
+                "do not open unexpected attachments, even if they look like invoices or delivery notes."
+            },
+            ["browsing"] = new List<string>
+            {
+                "look for HTTPS before entering private details on a website. The lock icon is not perfect, but it is still a useful first check.",
+                "be careful on public WiFi. Avoid banking or sensitive work unless you trust the network or use a VPN.",
+                "keep your browser updated and remove extensions you do not use anymore."
+            }
+        };
+
+        topicKeywords = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["password"] = new List<string> { "password", "passcode", "login", "mfa", "authentication" },
+            ["phishing"] = new List<string> { "phishing", "email", "link", "fake message", "suspicious message" },
+            ["privacy"] = new List<string> { "privacy", "private", "personal information", "data", "permissions" },
+            ["scam"] = new List<string> { "scam", "scammer", "fraud", "too good", "bank message" },
+            ["malware"] = new List<string> { "malware", "virus", "trojan", "download", "attachment" },
+            ["browsing"] = new List<string> { "browsing", "browser", "wifi", "website", "https", "vpn" }
+        };
+
+        responseBuilders = new Dictionary<string, Func<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (string topic in topicResponses.Keys)
+        {
+            string savedTopic = topic;
+            responseBuilders[savedTopic] = () => BuildTopicResponse(savedTopic);
+        }
     }
 
-    /// <summary>
-    /// Initializes the dictionary mapping keywords to cybersecurity topic responses.
-    /// </summary>
-    private void InitializeTopicResponses()
+    public ChatbotLogic(UIFormatter formatter) : this()
     {
-        topicResponses = new Dictionary<string[], Action>
+        _ = formatter;
+    }
+
+    public string UserName => userName;
+
+    public string FavouriteTopic => string.IsNullOrWhiteSpace(favouriteTopic) ? "Not set yet" : favouriteTopic;
+
+    public string LastTopic => string.IsNullOrWhiteSpace(lastTopic) ? "No topic yet" : lastTopic;
+
+    public string LastSentiment => lastSentiment;
+
+    public IReadOnlyList<string> Topics => topicResponses.Keys.ToList();
+
+    public ChatbotReply CreateWelcomeReply()
+    {
+        return new ChatbotReply
         {
-            { new[] { "password", "passwords", "password safety", "password security" }, RespondToPasswordSafety },
-            { new[] { "phishing", "phishing attack", "phishing email", "phishing scam" }, RespondToPhishing },
-            { new[] { "browsing", "safe browsing", "browse safely", "browser security" }, RespondToSafeBrowsing }
+            Response = "Welcome to the Cybersecurity Awareness Chatbot. I can help with passwords, phishing, privacy, scams, malware and safe browsing. You can also tell me your name or favourite cybersecurity topic and I will remember it.",
+            UserName = UserName,
+            FavouriteTopic = FavouriteTopic,
+            LastTopic = LastTopic,
+            Sentiment = LastSentiment
         };
     }
 
-    /// <summary>
-    /// Asks the user for their name using the typing effect and stores it.
-    /// </summary>
-    public void AskForUserName()
+    public ChatbotReply ProcessUserInput(string userInput)
     {
-        Console.WriteLine();
-        uiFormatter.DisplayBotMessageWithTypingEffect("Before we begin, what's your name?", 40);
-        Console.Write("[👤 YOU]: ");
-        userName = Console.ReadLine() ?? "Friend";
-        
-        Console.WriteLine();
-        uiFormatter.DisplayBotMessageWithTypingEffect($"Pleasure to meet you, {userName}! Let's keep your digital assets secure.", 35);
-        Console.WriteLine();
-    }
-
-    /// <summary>
-    /// Gets the stored user name.
-    /// </summary>
-    /// <returns>The user's name.</returns>
-    public string GetUserName()
-    {
-        return userName;
-    }    /// <summary>
-    /// Processes user input and generates an appropriate bot response.
-    /// Implements strict input validation and handles cybersecurity topics.
-    /// Gracefully handles empty or unrecognized input.
-    /// </summary>
-    /// <param name="userInput">The user's input message.</param>
-    public void ProcessUserInput(string userInput)
-    {
-        // Validate input: check for null, empty, or whitespace
         if (string.IsNullOrWhiteSpace(userInput))
         {
-            RespondToInvalidInput();
-            return;
+            return CreateReply("I did not catch anything there. Try asking about passwords, phishing, privacy, scams, malware or safe browsing.");
         }
 
-        // Normalize input for comparison (lowercase, trimmed)
-        string normalizedInput = userInput.ToLower().Trim();
+        string cleanedInput = CleanInput(userInput);
+        bool nameUpdated = TryRememberName(userInput);
+        string? foundTopic = FindTopic(cleanedInput);
+        bool topicUpdated = TryRememberFavouriteTopic(cleanedInput, foundTopic);
+        string sentimentIntro = BuildSentimentIntro(cleanedInput);
 
-        // Remove extra spaces and special characters for more flexible matching
-        string cleanedInput = System.Text.RegularExpressions.Regex.Replace(normalizedInput, @"\s+", " ");
-
-        // Check for exit commands
-        if (normalizedInput == "exit" || normalizedInput == "quit" || normalizedInput == "bye")
+        if (ShouldExit(cleanedInput))
         {
-            return; // Exit signal will be handled in Program.cs
+            return CreateReply($"Thanks for chatting, {userName}. Stay safe online.", true);
         }
 
-        // Check for specific greeting questions
-        if (normalizedInput == "how are you?" || normalizedInput == "how are you")
+        if (IsHelpRequest(cleanedInput))
         {
-            RespondToHowAreYou();
-            return;
+            return CreateReply(GetHelpText(sentimentIntro));
         }
 
-        if (normalizedInput == "what's your purpose?" || normalizedInput == "whats your purpose?" || normalizedInput == "what is your purpose?")
+        if (IsGreeting(cleanedInput))
         {
-            RespondToPurpose();
-            return;
+            return CreateReply(JoinParts(sentimentIntro, $"Hi {userName}. What cybersecurity topic do you want to look at today?"));
         }
 
-        if (normalizedInput == "what can i ask you about?" || normalizedInput == "what can i ask you about" || normalizedInput == "what can you help me with?")
+        if (cleanedInput.Contains("how are you"))
         {
-            RespondToCapabilities();
-            return;
+            return CreateReply(JoinParts(sentimentIntro, $"I am running well, {userName}. I am ready to help you stay safer online."));
         }
 
-        // Check for cybersecurity topics
-        if (CheckAndRespondToTopics(cleanedInput))
+        if (cleanedInput.Contains("purpose") || cleanedInput.Contains("why are you here"))
         {
-            return;
+            return CreateReply(JoinParts(sentimentIntro, "My purpose is to teach practical cybersecurity habits in a simple way, especially for everyday online risks like scams, phishing and weak passwords."));
         }
 
-        // If no match found, respond with a helpful default message
-        RespondToUnknownQuestion();
+        if (IsFollowUp(cleanedInput) && string.IsNullOrWhiteSpace(foundTopic) && !string.IsNullOrWhiteSpace(lastTopic))
+        {
+            foundTopic = lastTopic;
+        }
+
+        if (!string.IsNullOrWhiteSpace(foundTopic) && responseBuilders.ContainsKey(foundTopic))
+        {
+            lastTopic = foundTopic;
+            return CreateReply(JoinParts(sentimentIntro, responseBuilders[foundTopic]()));
+        }
+
+        if (nameUpdated || topicUpdated)
+        {
+            string memoryMessage = $"Got it, {userName}. I will remember that your favourite topic is {FavouriteTopic}.";
+            if (FavouriteTopic == "Not set yet")
+            {
+                memoryMessage = $"Got it, {userName}. I will remember your name for the rest of this chat.";
+            }
+
+            return CreateReply(JoinParts(sentimentIntro, memoryMessage));
+        }
+
+        return CreateReply(JoinParts(sentimentIntro, $"I am not sure I understand yet, {userName}. Try asking about passwords, phishing, privacy, scams, malware or safe browsing."));
     }
 
-    /// <summary>
-    /// Checks if the user input matches any known cybersecurity topics.
-    /// </summary>
-    /// <param name="cleanedInput">The normalized and cleaned user input.</param>
-    /// <returns>True if a topic match was found and response was provided; otherwise, false.</returns>
-    private bool CheckAndRespondToTopics(string cleanedInput)
+    public bool ShouldExit(string input)
     {
-        // Iterate through all topic keywords
-        foreach (var topicEntry in topicResponses)
+        string cleanedInput = CleanInput(input);
+        return cleanedInput == "exit" || cleanedInput == "quit" || cleanedInput == "bye" || cleanedInput == "goodbye";
+    }
+
+    private string BuildTopicResponse(string topic)
+    {
+        List<string> responses = topicResponses[topic];
+        string selectedResponse = responses[random.Next(responses.Count)];
+
+        if (string.Equals(favouriteTopic, topic, StringComparison.OrdinalIgnoreCase))
         {
-            // Check if any keyword matches the user input
-            foreach (var keyword in topicEntry.Key)
+            return $"Since you are interested in {topic}, {selectedResponse}";
+        }
+
+        if (!string.Equals(userName, "Friend", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{userName}, {selectedResponse}";
+        }
+
+        return selectedResponse;
+    }
+
+    private string? FindTopic(string cleanedInput)
+    {
+        foreach (KeyValuePair<string, List<string>> topicEntry in topicKeywords)
+        {
+            if (topicEntry.Value.Any(cleanedInput.Contains))
             {
-                if (cleanedInput.Contains(keyword))
-                {
-                    // Invoke the corresponding response method
-                    topicEntry.Value.Invoke();
-                    return true;
-                }
+                return topicEntry.Key;
             }
         }
 
+        return null;
+    }
+
+    private bool TryRememberName(string originalInput)
+    {
+        Match match = Regex.Match(originalInput, @"\b(my name is|call me|i am|i'm)\s+([A-Za-z ]{2,30})", RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        string possibleName = match.Groups[2].Value.Trim();
+        if (ContainsAny(CleanInput(possibleName), new[] { "worried", "curious", "frustrated", "scared", "confused", "interested" }))
+        {
+            return false;
+        }
+
+        userName = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(possibleName.ToLowerInvariant());
+        return true;
+    }
+
+    private bool TryRememberFavouriteTopic(string cleanedInput, string? foundTopic)
+    {
+        bool memoryPhraseFound = ContainsAny(cleanedInput, new[]
+        {
+            "interested in",
+            "favourite topic",
+            "favorite topic",
+            "i like",
+            "i care about"
+        });
+
+        if (memoryPhraseFound && !string.IsNullOrWhiteSpace(foundTopic))
+        {
+            favouriteTopic = foundTopic;
+            return true;
+        }
+
         return false;
-    }    /// <summary>
-    /// Responds to the "How are you?" question.
-    /// </summary>
-    private void RespondToHowAreYou()
-    {
-        string response = $"I'm functioning optimally and ready to help you learn about cybersecurity, {userName}! " +
-                         "My systems are secure and fully operational. How can I assist you today?";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 35);
     }
 
-    /// <summary>
-    /// Responds to the "What's your purpose?" question.
-    /// </summary>
-    private void RespondToPurpose()
+    private string BuildSentimentIntro(string cleanedInput)
     {
-        string response = "My purpose is to educate you about cybersecurity best practices and help you develop " +
-                         "a security-first mindset. I'm here to make you aware of digital threats and teach you how to " +
-                         "protect yourself, your organization, and your data from cyber attacks. Together, we can build " +
-                         "a stronger defense against threats!";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 35);
+        if (ContainsAny(cleanedInput, new[] { "worried", "scared", "anxious", "nervous", "overwhelmed", "unsafe" }))
+        {
+            lastSentiment = "Worried";
+            return "I get why that can feel stressful. We can take it one step at a time.";
+        }
+
+        if (ContainsAny(cleanedInput, new[] { "frustrated", "annoyed", "confused", "stuck", "angry" }))
+        {
+            lastSentiment = "Frustrated";
+            return "No stress. Cybersecurity can feel confusing at first, so I will keep it simple.";
+        }
+
+        if (ContainsAny(cleanedInput, new[] { "curious", "interested", "wondering", "tell me" }))
+        {
+            lastSentiment = "Curious";
+            return "Nice, curiosity is a good way to learn this stuff properly.";
+        }
+
+        lastSentiment = "Neutral";
+        return string.Empty;
     }
 
-    /// <summary>
-    /// Responds to the "What can I ask you about?" question.
-    /// </summary>
-    private void RespondToCapabilities()
+    private static bool IsFollowUp(string cleanedInput)
     {
-        string response = "Great question! I can help you learn about: Password Safety, Phishing Awareness, " +
-                         "Safe Browsing, Data Protection, Multi-Factor Authentication, Social Engineering, Malware Prevention, " +
-                         "and more! Try asking me about any of these topics, or simply type 'help' to see all available commands.";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 35);
+        return ContainsAny(cleanedInput, new[]
+        {
+            "another tip",
+            "one more",
+            "tell me more",
+            "explain more",
+            "more detail",
+            "give me another",
+            "continue"
+        });
     }
 
-    /// <summary>
-    /// Provides detailed educational response about password safety and best practices.
-    /// </summary>
-    private void RespondToPasswordSafety()
+    private static bool IsHelpRequest(string cleanedInput)
     {
-        string response = "Excellent question! Password safety is crucial for protecting your accounts. Here are key best practices:\n\n" +
-                         "✓ Use Strong Passwords: Combine uppercase, lowercase, numbers, and special characters (minimum 12 characters).\n" +
-                         "✓ Never Reuse Passwords: Use unique passwords for each important account.\n" +
-                         "✓ Use a Password Manager: Tools like Bitwarden, 1Password, or KeePass securely store complex passwords.\n" +
-                         "✓ Enable Multi-Factor Authentication (MFA): Add an extra layer of security beyond just passwords.\n" +
-                         "✓ Change Passwords Regularly: Update passwords every 3-6 months, especially for sensitive accounts.\n" +
-                         "✓ Never Share Passwords: Don't share passwords via email, chat, or phone calls.\n" +
-                         "✓ Beware of Shoulder Surfing: Cover your screen when entering passwords in public areas.\n\n" +
-                         "Remember: A strong password is your first line of defense! 🔐";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 25);
+        return cleanedInput == "help" || cleanedInput.Contains("what can i ask") || cleanedInput.Contains("what can you do");
     }
 
-    /// <summary>
-    /// Provides detailed educational response about phishing attacks and prevention.
-    /// </summary>
-    private void RespondToPhishing()
+    private static bool IsGreeting(string cleanedInput)
     {
-        string response = "Phishing is a critical threat! It's when attackers trick you into revealing sensitive information. Here's what you need to know:\n\n" +
-                         "🚨 Common Phishing Tactics:\n" +
-                         "• Fake emails impersonating banks, PayPal, Amazon, or other trusted companies.\n" +
-                         "• Urgent messages demanding immediate action (\"Your account will be closed!\").\n" +
-                         "• Suspicious links leading to fake websites.\n" +
-                         "• Attachments containing malware.\n\n" +
-                         "🛡️ How to Protect Yourself:\n" +
-                         "• NEVER click links in unsolicited emails - go directly to the official website instead.\n" +
-                         "• Hover over links to see the actual URL before clicking.\n" +
-                         "• Check email sender addresses carefully (attackers use look-alike addresses).\n" +
-                         "• Look for spelling and grammar errors (often a red flag).\n" +
-                         "• Legitimate companies never ask for passwords or personal info via email.\n" +
-                         "• Use email filters and spam detection tools.\n" +
-                         "• Report suspicious emails to your IT department or the company.\n\n" +
-                         "Trust your instincts - when in doubt, ask IT support! 🔒";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 25);
+        return cleanedInput == "hi" || cleanedInput == "hello" || cleanedInput == "hey";
     }
 
-    /// <summary>
-    /// Provides detailed educational response about safe browsing practices.
-    /// </summary>
-    private void RespondToSafeBrowsing()
+    private string GetHelpText(string sentimentIntro)
     {
-        string response = "Safe browsing is essential in today's digital world. Follow these best practices:\n\n" +
-                         "🌐 Browser Security:\n" +
-                         "• Keep your browser updated - security patches fix vulnerabilities.\n" +
-                         "• Use reputable browsers (Chrome, Firefox, Edge, Safari).\n" +
-                         "• Install security extensions (uBlock Origin, HTTPS Everywhere, NoScript).\n\n" +
-                         "🔐 HTTPS and Certificates:\n" +
-                         "• Only enter sensitive info on HTTPS websites (look for the lock icon).\n" +
-                         "• Be suspicious of self-signed certificate warnings.\n" +
-                         "• Check website certificates for legitimacy.\n\n" +
-                         "⚠️ Avoid These Dangers:\n" +
-                         "• Don't download files from untrusted sources.\n" +
-                         "• Avoid clicking on ads or suspicious pop-ups.\n" +
-                         "• Don't accept browser extension permissions you don't understand.\n" +
-                         "• Disable JavaScript for untrusted websites.\n\n" +
-                         "🛡️ Additional Safety:\n" +
-                         "• Use a VPN on public Wi-Fi networks.\n" +
-                         "• Clear cookies and cache regularly.\n" +
-                         "• Review browser history and installed extensions periodically.\n" +
-                         "• Use strong, unique passwords for accounts you access online.\n\n" +
-                         "Browse smart, stay safe! 🔒";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 25);
+        string help = "You can ask me about password safety, phishing, privacy, scams, malware and safe browsing. You can also say things like 'tell me more', 'give me another tip', 'my name is Kevin', or 'I am interested in privacy'.";
+        return JoinParts(sentimentIntro, help);
     }
 
-    /// <summary>
-    /// Responds when user input is empty, null, or whitespace.
-    /// </summary>
-    private void RespondToInvalidInput()
+    private ChatbotReply CreateReply(string response, bool shouldClose = false)
     {
-        string response = $"It seems like you didn't enter anything, {userName}. " +
-                         "Please type a question or message. Try asking 'What can I ask you about?' or 'help' for a list of topics.";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 35);
+        return new ChatbotReply
+        {
+            Response = response,
+            ShouldClose = shouldClose,
+            UserName = UserName,
+            FavouriteTopic = FavouriteTopic,
+            LastTopic = LastTopic,
+            Sentiment = LastSentiment
+        };
     }
 
-    /// <summary>
-    /// Responds when user input doesn't match any known topics or questions.
-    /// </summary>
-    private void RespondToUnknownQuestion()
+    private static string CleanInput(string input)
     {
-        string response = $"I didn't quite understand that, {userName}. Could you rephrase? " +
-                         "Try asking about: Password Safety, Phishing, Safe Browsing, or type 'help' to see all available topics.";
-        uiFormatter.DisplayBotMessageWithTypingEffect(response, 35);
-    }    /// <summary>
-    /// Displays a help message with available commands and topics.
-    /// </summary>
-    public void DisplayHelp()
-    {
-        Console.WriteLine();
-        uiFormatter.DisplaySectionHeader("AVAILABLE COMMANDS & TOPICS");
-        Console.WriteLine();
-        Console.WriteLine("  GENERAL QUESTIONS:");
-        Console.WriteLine("  • How are you?              - Ask the bot how it's doing");
-        Console.WriteLine("  • What's your purpose?      - Learn about the bot's mission");
-        Console.WriteLine("  • What can I ask you about? - See available topics");
-        Console.WriteLine();
-        Console.WriteLine("  CYBERSECURITY TOPICS:");
-        Console.WriteLine("  • Password Safety           - Learn about creating strong passwords");
-        Console.WriteLine("  • Phishing                  - Understand phishing attacks and prevention");
-        Console.WriteLine("  • Safe Browsing             - Best practices for secure web browsing");
-        Console.WriteLine();
-        Console.WriteLine("  SYSTEM COMMANDS:");
-        Console.WriteLine("  • help                      - Display this help menu");
-        Console.WriteLine("  • exit / quit / bye         - Exit the chatbot");
-        Console.WriteLine();
-        uiFormatter.DisplayDivider();
-        Console.WriteLine();
+        string lower = input.ToLowerInvariant().Trim();
+        return Regex.Replace(lower, @"\s+", " ");
     }
 
-    /// <summary>
-    /// Determines if the user wants to exit the chatbot.
-    /// </summary>
-    /// <param name="userInput">The user's input message.</param>
-    /// <returns>True if the user wants to exit; otherwise, false.</returns>
-    public bool ShouldExit(string userInput)
+    private static bool ContainsAny(string input, IEnumerable<string> values)
     {
-        string normalizedInput = userInput.ToLower().Trim();
-        return normalizedInput == "exit" || normalizedInput == "quit" || normalizedInput == "bye";
+        return values.Any(input.Contains);
     }
+
+    private static string JoinParts(params string[] parts)
+    {
+        return string.Join(Environment.NewLine + Environment.NewLine, parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+    }
+}
+
+public class ChatbotReply
+{
+    public string Response { get; set; } = string.Empty;
+
+    public bool ShouldClose { get; set; }
+
+    public string UserName { get; set; } = "Friend";
+
+    public string FavouriteTopic { get; set; } = "Not set yet";
+
+    public string LastTopic { get; set; } = "No topic yet";
+
+    public string Sentiment { get; set; } = "Neutral";
 }

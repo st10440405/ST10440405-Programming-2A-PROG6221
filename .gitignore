@@ -1,0 +1,6 @@
+bin/
+obj/
+build_appdata/
+build_localappdata/
+.vs/
+*.user
