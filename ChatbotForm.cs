@@ -16,6 +16,9 @@ public class ChatbotForm : Form
     private Label topicValue = null!;
     private Label lastTopicValue = null!;
     private Label sentimentValue = null!;
+    private Label activeTasksValue = null!;
+    private Label quizStatusValue = null!;
+    private Label activityLogValue = null!;
 
     private readonly Color backgroundColour = Color.FromArgb(18, 25, 32);
     private readonly Color panelColour = Color.FromArgb(28, 39, 48);
@@ -104,7 +107,7 @@ public class ChatbotForm : Form
         titlePanel.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
-            Text = "Part 2 GUI with memory, sentiment detection, random replies and topic follow ups",
+            Text = "Part 3 GUI with tasks, reminders, quiz support, NLP-style commands and an activity log",
             ForeColor = Color.FromArgb(190, 205, 214),
             Font = new Font("Segoe UI", 11.5F, FontStyle.Regular),
             TextAlign = ContentAlignment.MiddleLeft
@@ -211,20 +214,20 @@ public class ChatbotForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 9,
+            RowCount = 15,
             BackColor = panelColour,
             Padding = new Padding(14)
         };
 
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        for (int i = 0; i < 8; i++)
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        for (int i = 0; i < 14; i++)
         {
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         }
 
         panel.Controls.Add(new Label
         {
-            Text = "Conversation Memory",
+            Text = "Session Status",
             ForeColor = textColour,
             Dock = DockStyle.Fill,
             Font = new Font("Segoe UI Semibold", 13F, FontStyle.Bold),
@@ -235,6 +238,9 @@ public class ChatbotForm : Form
         topicValue = AddMemoryItem(panel, "Favourite topic", 3);
         lastTopicValue = AddMemoryItem(panel, "Last topic", 5);
         sentimentValue = AddMemoryItem(panel, "Sentiment", 7);
+        activeTasksValue = AddMemoryItem(panel, "Open tasks", 9);
+        quizStatusValue = AddMemoryItem(panel, "Quiz", 11);
+        activityLogValue = AddMemoryItem(panel, "Activity entries", 13);
 
         return panel;
     }
@@ -382,6 +388,9 @@ public class ChatbotForm : Form
         topicValue.Text = reply.FavouriteTopic;
         lastTopicValue.Text = reply.LastTopic;
         sentimentValue.Text = reply.Sentiment;
+        activeTasksValue.Text = reply.ActiveTaskCount.ToString();
+        quizStatusValue.Text = reply.QuizStatus;
+        activityLogValue.Text = reply.ActivityLogCount.ToString();
     }
 
     private void ChatbotForm_FormClosed(object? sender, FormClosedEventArgs e)
